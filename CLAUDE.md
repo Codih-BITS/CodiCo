@@ -28,9 +28,10 @@ Team Codih: first-year CS students with a competitive programming background and
 - Status rules in `src/lib/status/` are pure functions with unit tests. No AI there.
 - Never commit secrets. New env vars go in `.env.example` with a comment.
 - Work on a branch named `<issue-number>-short-name` and open a PR with "Closes #<n>". Someone else reviews before merge.
-- Run `npm run lint` and `npm run build` before opening a PR.
+- Run `npm run lint`, `npm test` and `npm run build` before opening a PR (CI runs them too).
 
 ## Commands
 - `npm run dev` local server at http://localhost:3000
 - `npm run lint`
+- `npm test` unit tests (Vitest), e.g. the status rules
 - `npm run build`
