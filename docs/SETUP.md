@@ -2,11 +2,11 @@
 
 1. Install **Node.js 22 LTS** (nodejs.org) and **Git** (git-scm.com). On Windows, Git for Windows is fine.
 2. Install **VS Code** (or any editor) and **Claude Code** (claude.com/claude-code). Claude Code needs a Claude Pro plan or higher.
-3. Accept the invite to the **Codih-BITS-Pilani** GitHub organization.
+3. Accept the invite to the **Codih-BITS** GitHub organization.
 4. Clone and run:
    ```bash
-   git clone https://github.com/Codih-BITS-Pilani/codico.git
-   cd codico
+   git clone https://github.com/Codih-BITS/CodiCo.git
+   cd CodiCo
    npm install
    npm run dev
    ```
