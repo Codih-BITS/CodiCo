@@ -2,7 +2,7 @@
 
 Project status that updates itself from GitHub. Built by Team Codih (BITS Pilani).
 
-**Live app:** https://codico-nine.vercel.app (every push to `main` deploys here; every PR gets a preview link)
+**Live app:** https://codicobits.vercel.app (every push to `main` deploys here; every PR gets a preview link)
 
 - What and why: [docs/PRD.md](docs/PRD.md)
 - How we work: [CONTRIBUTING.md](CONTRIBUTING.md)

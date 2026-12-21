@@ -43,7 +43,7 @@ You need to be an **owner** of the Codih-BITS org.
    - **Homepage URL**: your production URL from #2.
    - **Callback URL / Setup URL**: leave empty for now (issue #9 adds a setup URL).
    - **Webhook > Active**: ticked.
-   - **Webhook URL**: `https://<your-production-url>/api/github/webhook`. This route does not exist until #8; GitHub will just log failed deliveries until then, which is fine.
+   - **Webhook URL**: `https://codicobits.vercel.app/api/github/webhook` (our production URL from #2). This route does not exist until #8; GitHub will just log failed deliveries until then, which is fine.
    - **Webhook secret**: generate a random string and keep it. One way: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. GitHub signs every webhook with it, and #8 uses it to check the request really came from GitHub.
 3. **Repository permissions** (everything else stays "No access"):
    - Contents: **Read-only** (branches and pushes)
