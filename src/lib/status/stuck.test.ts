@@ -14,6 +14,7 @@ function task(overrides: Partial<Parameters<typeof checkStuck>[0]> = {}) {
     status: "todo" as TaskStatus,
     labels: [] as string[],
     createdAt: ago(1), // created an hour ago: nothing is stuck by default
+    isAssigned: false,
     ...overrides,
   };
 }
@@ -46,19 +47,24 @@ describe("checkStuck: In progress (Rule A)", () => {
 });
 
 describe("checkStuck: To do (Rule B)", () => {
-  it("5. is not_started after 72h from creation, with nobody assigned", () => {
+  it("5. is unassigned after 72h from creation, with nobody assigned", () => {
     const t = task({ createdAt: ago(72) });
-    expect(checkStuck(t, NOW)).toBe("not_started");
+    expect(checkStuck(t, NOW)).toBe("unassigned");
   });
 
   it("6. restarts the clock when someone is assigned", () => {
-    const t = task({ createdAt: ago(5 * 24), assignedAt: ago(24) });
+    const t = task({ createdAt: ago(5 * 24), isAssigned: true, assignedAt: ago(24) });
     expect(checkStuck(t, NOW)).toBeNull();
   });
 
   it("7. is not_started when assigned 5 days ago with no branch", () => {
-    const t = task({ createdAt: ago(6 * 24), assignedAt: ago(5 * 24) });
+    const t = task({ createdAt: ago(6 * 24), isAssigned: true, assignedAt: ago(5 * 24) });
     expect(checkStuck(t, NOW)).toBe("not_started");
+  });
+
+  it("7b. is unassigned, not not_started, if the assignee was removed but an old assignedAt remains", () => {
+    const t = task({ createdAt: ago(6 * 24), isAssigned: false, assignedAt: ago(5 * 24) });
+    expect(checkStuck(t, NOW)).toBe("unassigned");
   });
 
   it("8. is dropped straight away, with no 72h wait", () => {
@@ -71,6 +77,7 @@ describe("checkStuck: To do (Rule B)", () => {
     const now = new Date("2026-12-17T12:00:00Z");
     const t = task({
       createdAt: new Date("2026-12-01T12:00:00Z"),
+      isAssigned: true,
       droppedAt: new Date("2026-12-15T12:00:00Z"),
       assignedAt: new Date("2026-12-16T12:00:00Z"),
     });
@@ -82,6 +89,7 @@ describe("checkStuck: To do (Rule B)", () => {
     const now = new Date("2026-12-20T12:00:00Z");
     const t = task({
       createdAt: new Date("2026-12-01T12:00:00Z"),
+      isAssigned: true,
       droppedAt: new Date("2026-12-15T12:00:00Z"),
       assignedAt: new Date("2026-12-16T12:00:00Z"),
     });

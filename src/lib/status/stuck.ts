@@ -7,13 +7,16 @@ import type { TaskStatus } from "./compute-status";
 
 export type StuckReason =
   | "no_activity" // In progress, but no sign of work for 3 days
-  | "not_started" // To do for 3 days, assigned or not
+  | "not_started" // To do for 3 days, someone is assigned but has not started
+  | "unassigned" // To do for 3 days and nobody has picked it up
   | "dropped"; // someone gave it up (unassigned, or branch deleted without merge)
 
 export type StuckInput = {
   status: TaskStatus;
   labels: string[];
   createdAt: Date;
+  /** true if someone is assigned right now (assignedAt alone can't tell: it stays after an unassign). */
+  isAssigned: boolean;
   /** When someone was last assigned. Restarts the 3-day clock. */
   assignedAt?: Date | null;
   /** Later of: when the assignee was removed, when the branch was deleted unmerged. */
@@ -45,5 +48,6 @@ export function checkStuck(task: StuckInput, now: Date): StuckReason | null {
 
   // The clock restarts whenever someone is assigned.
   const waitingSince = assignedAt && assignedAt > task.createdAt ? assignedAt : task.createdAt;
-  return idleMs(waitingSince) >= STUCK_AFTER_MS ? "not_started" : null;
+  if (idleMs(waitingSince) < STUCK_AFTER_MS) return null;
+  return task.isAssigned ? "not_started" : "unassigned";
 }
