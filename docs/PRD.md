@@ -13,7 +13,7 @@ Small student project teams track progress in WhatsApp groups. Updates get lost 
 ## Solution (MVP)
 A web app (works on phone and desktop, installable as a PWA) that connects to a team's GitHub repo and keeps project status up to date **automatically**. Nobody updates status by hand.
 
-1. **Task board with automatic status.** Tasks are GitHub Issues. A branch or PR that names an issue (`12-login`, "Closes #12") moves it to *In progress*; a merged PR moves it to *Done*.
+1. **Task board with automatic status.** Tasks are GitHub Issues. A branch or PR that names an issue (`12-login`, "Closes #12") moves it to *In progress*; merging a PR that closes it moves it to *Done*. A PR that only mentions an issue ("see #5") does not change it.
 2. **Stuck alerts.** A task is flagged when it is *In progress* with no commits or PR activity for 3 days, or assigned with no branch for 3 days. Issues labelled `non-code` are never flagged.
 3. **Weekly summary.** Every Monday the app writes what got done, who is on what, what is stuck and what is next, and posts it to the team's Discord. It works as a plain template first; Claude (Haiku) rewrites it into a readable summary when an API key is set.
 

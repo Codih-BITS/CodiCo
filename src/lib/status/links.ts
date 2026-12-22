@@ -17,6 +17,17 @@ export function mentionedIssues(text: string): number[] {
 }
 
 /**
+ * Issues a PR is working on: the one its branch is named after, plus every one
+ * it says it closes. A plain mention ("needs #5 first") is not a link: we tried
+ * that on our own repo and it showed tasks nobody had started as In progress.
+ */
+export function linkedIssues(branchName: string, text: string): number[] {
+  const fromBranch = issueNumberFromBranch(branchName);
+  const numbers = fromBranch === null ? [] : [fromBranch];
+  return [...new Set([...numbers, ...closedIssues(text)])];
+}
+
+/**
  * Issues a PR will close when merged. GitHub's closing keywords are
  * close(s/d), fix(es/ed) and resolve(s/d), followed by "#<number>".
  * https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue
