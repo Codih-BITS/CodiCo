@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { verifyGitHubSignature } from "@/lib/github/verify-signature";
 import { affectedIssues } from "@/lib/github/affected-issues";
-import { importRepo, syncIssues } from "@/lib/github/sync";
+import { importRepo, removeTask, syncIssues } from "@/lib/github/sync";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // GitHub sends a POST here for every event the CodiCo GitHub App subscribes to
@@ -54,8 +54,18 @@ export async function POST(request: Request) {
       for (const repo of payload.repositories ?? []) await importRepo(installationId, repo);
     } else if (event === "installation_repositories" && payload.action === "added") {
       for (const repo of payload.repositories_added ?? []) await importRepo(installationId, repo);
+    } else if (event === "issues" && ["deleted", "transferred"].includes(payload.action)) {
+      await removeTask(payload.repository.id, payload.issue.number);
     } else if (payload.repository) {
-      await syncIssues(installationId, payload.repository, affectedIssues(event, payload));
+      // A new branch or a push is work happening right now. (Deleting a branch
+      // also sends a push, but that isn't work.)
+      const isWork = event === "create" || (event === "push" && !payload.deleted);
+      await syncIssues(
+        installationId,
+        payload.repository,
+        affectedIssues(event, payload),
+        isWork ? new Date() : null,
+      );
     }
   });
 

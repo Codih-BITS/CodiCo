@@ -1,4 +1,4 @@
-import { issueNumberFromBranch, mentionedIssues } from "@/lib/status/links";
+import { issueNumberFromBranch, linkedIssues } from "@/lib/status/links";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- webhook payloads are large; we read a few fields */
 
@@ -26,8 +26,13 @@ export function affectedIssues(event: string, payload: any): number[] {
       break;
     case "pull_request": {
       const pr = payload.pull_request ?? {};
-      addBranch(pr.head?.ref);
-      for (const n of mentionedIssues(`${pr.title ?? ""}\n${pr.body ?? ""}`)) found.add(n);
+      // After an edit, `changes` holds the old text. Include it, so that a task
+      // whose "Closes #12" was removed gets re-checked too.
+      const old = payload.changes ?? {};
+      const texts = [pr.title, pr.body, old.title?.from, old.body?.from];
+      for (const text of texts) {
+        for (const n of linkedIssues(pr.head?.ref ?? "", text ?? "")) found.add(n);
+      }
       break;
     }
   }

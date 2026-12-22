@@ -17,9 +17,16 @@ describe("affectedIssues", () => {
   it("push (including branch deletion) uses the branch name", () => {
     expect(affectedIssues("push", { ref: "refs/heads/9-import", deleted: true })).toEqual([9]);
   });
-  it("PRs use the branch and every #n in the title and body", () => {
-    const pr = { head: { ref: "10-status" }, title: "Status rules", body: "Closes #10. Part of #8" };
-    expect(affectedIssues("pull_request", { pull_request: pr })).toEqual([10, 8]);
+  it("PRs use the branch and every issue they close, not plain mentions", () => {
+    const pr = { head: { ref: "9-import" }, title: "Import", body: "Closes #9. Closes #8. Needs #5" };
+    expect(affectedIssues("pull_request", { pull_request: pr })).toEqual([9, 8]);
+  });
+  it("re-checks an issue whose closing line was edited out of the PR", () => {
+    const payload = {
+      pull_request: { head: { ref: "fix" }, title: "Fix", body: "Closes #3" },
+      changes: { body: { from: "Closes #12" } },
+    };
+    expect(affectedIssues("pull_request", payload)).toEqual([3, 12]);
   });
   it("other events affect nothing", () => {
     expect(affectedIssues("star", {})).toEqual([]);

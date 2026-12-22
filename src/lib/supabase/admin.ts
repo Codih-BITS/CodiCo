@@ -1,12 +1,11 @@
+import "server-only"; // the build fails if browser code ever imports this file
 import { createClient } from "@supabase/supabase-js";
 
 /**
  * A Supabase client with the service-role key. It skips row-level security, so
  * it must only be used in server code that has no logged-in user, like the
  * GitHub webhook. Never import this from a "use client" component.
- *
- * NOTE for #3: Dhruv's server/browser clients (for logged-in users) live next
- * to this file. This one is separate on purpose.
+ * For logged-in users, use client.ts or server.ts next to this file instead.
  */
 export function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
