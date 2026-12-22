@@ -16,10 +16,11 @@ A web app (works on phone and desktop, installable as a PWA) that connects to a 
 1. **Task board with automatic status.** Tasks are GitHub Issues. A branch or PR that names an issue (`12-login`, "Closes #12") moves it to *In progress*; a merged PR moves it to *Done*.
 2. **Stuck alerts.** A task is flagged when it is *In progress* with no commits or PR activity for 3 days, or assigned with no branch for 3 days. Issues labelled `non-code` are never flagged.
 3. **Weekly summary.** Every Monday the app writes what got done, who is on what, what is stuck and what is next, and posts it to the team's Discord. It works as a plain template first; Claude (Haiku) rewrites it into a readable summary when an API key is set.
+4. **Task steps.** Opening a task shows what it involves. The steps come from a checklist in the GitHub issue (`- [ ] step`, ticked as `- [x] step`): *To do* lists every step, *In progress* splits them into done and left. No AI. An issue without a checklist just shows its description.
 
 Plus one chart: commits and closed tasks per member per week.
 
-**"Working" on 5 Jan means:** features 1 and 2 run on CodiCo's own repo. Feature 3 and the chart are bonuses.
+**"Working" on 5 Jan means:** features 1, 2 and 4 run on CodiCo's own repo. Feature 3 and the chart are bonuses.
 
 ## Out of scope
 - In-app chat (teams keep using WhatsApp or Discord)
@@ -29,6 +30,7 @@ Plus one chart: commits and closed tasks per member per week.
 - Native Android and iOS apps
 - Email and automatic WhatsApp messages
 - Projects not on GitHub
+- Claude reviews of finished tasks ("done well" and "could be better"): planned for after v1
 
 ## How it works
 - **App:** Next.js (TypeScript, App Router, Tailwind) as a responsive PWA, hosted on Vercel's free tier.
