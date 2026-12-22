@@ -12,10 +12,7 @@ Step-by-step for issues #2 and #7. Do #2 first: the GitHub App needs the product
 
 ## Before you start: the repo must be deployable
 
-Vercel's free **Hobby** plan cannot deploy a **private repo owned by a GitHub organization**. `Codih-BITS/CodiCo` is private and org-owned, so one of these must be true first:
-
-- the repo is **public** (simplest and free; we never commit secrets, so nothing private is exposed), or
-- someone pays for Vercel **Pro** (a team plan).
+Vercel's free **Hobby** plan cannot deploy a **private repo owned by a GitHub organization**. That is why `Codih-BITS/CodiCo` is **public**: it is free, and we never commit secrets, so nothing private is exposed. Making it private again would stop deploys unless someone pays for Vercel **Pro**.
 
 ## #2 Set up Vercel
 
@@ -43,7 +40,8 @@ You need to be an **owner** of the Codih-BITS org.
    - **Homepage URL**: your production URL from #2.
    - **Callback URL / Setup URL**: leave empty for now (issue #9 adds a setup URL).
    - **Webhook > Active**: ticked.
-   - **Webhook URL**: `https://codicobits.vercel.app/api/github/webhook` (our production URL from #2). This route does not exist until #8; GitHub will just log failed deliveries until then, which is fine.
+   - **Webhook URL**: `https://codicobits.vercel.app/api/github/webhook` (our production URL from #2). The code is in `src/app/api/github/webhook/route.ts`.
+   - **Content type**: `application/json`, if GitHub shows the choice.
    - **Webhook secret**: generate a random string and keep it. One way: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. GitHub signs every webhook with it, and #8 uses it to check the request really came from GitHub.
 3. **Repository permissions** (everything else stays "No access"):
    - Contents: **Read-only** (branches and pushes)
@@ -61,7 +59,7 @@ You need to be an **owner** of the Codih-BITS org.
    - `GITHUB_APP_PRIVATE_KEY` = the whole contents of the `.pem` file, including the `-----BEGIN` and `-----END` lines. Vercel accepts multi-line values; paste it as is.
    - `GITHUB_WEBHOOK_SECRET` = the secret from step 2
 9. **Install** the app: left menu **Install App > Install** on Codih-BITS, choose **Only select repositories > CodiCo**.
-10. Check it works: on the app settings page open **Advanced > Recent Deliveries**. Open an issue on the repo and you should see a delivery appear (it will show an error status until #8 is merged).
+10. Check it works: on the app settings page open **Advanced > Recent Deliveries**. Open an issue on the repo and you should see a delivery appear with a green tick (status 200). A 401 means the webhook secret on GitHub and in Vercel differ; a 500 means `GITHUB_WEBHOOK_SECRET` is missing in Vercel or you have not redeployed since adding it.
 11. Share the App ID and webhook secret with the teammates who need them through a private channel (not the repo, not a public Discord channel). Close #7 with a comment saying what you set up.
 
 If the private key ever leaks, delete it on the app page and generate a new one.

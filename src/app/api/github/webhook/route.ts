@@ -24,7 +24,13 @@ export async function POST(request: Request) {
 
   const event = request.headers.get("x-github-event") ?? "unknown"; // e.g. "issues"
   const deliveryId = request.headers.get("x-github-delivery"); // unique per delivery
-  const payload = JSON.parse(rawBody);
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    // Happens if the GitHub App's webhook content type isn't application/json.
+    return new Response("Body is not JSON", { status: 400 });
+  }
   const repoName: string | undefined = payload.repository?.full_name;
   const installationId: number | undefined = payload.installation?.id;
 
