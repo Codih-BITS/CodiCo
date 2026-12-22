@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkStuck } from "./stuck";
+import { checkStuck, stuckLimitFromLabels } from "./stuck";
 import type { TaskStatus } from "./compute-status";
 
 // "now" is fixed so the tests give the same answer on every day and every machine.
@@ -154,5 +154,58 @@ describe("checkStuck: team-chosen stuck limit", () => {
   it("21. dropped is still immediate, whatever the limit", () => {
     const t = task({ createdAt: ago(10 * 24), droppedAt: ago(1) });
     expect(checkStuck(t, NOW, 30)).toBe("dropped");
+  });
+});
+
+describe("checkStuck: per-task limit from a stuck-after:N label", () => {
+  it("22. a stuck-after:7 label beats the default", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(5 * 24), labels: ["stuck-after:7"] });
+    expect(checkStuck(t, NOW)).toBeNull();
+  });
+
+  it("23. a stuck-after:1 label beats a longer team limit", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(30), labels: ["stuck-after:1"] });
+    expect(checkStuck(t, NOW, 5)).toBe("no_activity");
+  });
+
+  it("24. without the label, the team limit applies, then 3 days", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(4 * 24), labels: ["owner:ui"] });
+    expect(checkStuck(t, NOW, 5)).toBeNull();
+    expect(checkStuck(t, NOW)).toBe("no_activity");
+  });
+
+  it("25. a broken label is ignored and the team limit is used", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(4 * 24), labels: ["stuck-after:abc"] });
+    expect(checkStuck(t, NOW, 5)).toBeNull();
+  });
+
+  it("26. the label also works for To do tasks", () => {
+    const t = task({ createdAt: ago(5 * 24), labels: ["Stuck-After:10"] });
+    expect(checkStuck(t, NOW)).toBeNull();
+  });
+
+  it("27. non-code still wins over a stuck-after label", () => {
+    const t = task({ droppedAt: ago(1), labels: ["non-code", "stuck-after:1"] });
+    expect(checkStuck(t, NOW)).toBeNull();
+  });
+});
+
+describe("stuckLimitFromLabels", () => {
+  it("28. reads the number, with any capitals and spaces", () => {
+    expect(stuckLimitFromLabels(["stuck-after:7"])).toBe(7);
+    expect(stuckLimitFromLabels(["STUCK-AFTER: 2"])).toBe(2);
+    expect(stuckLimitFromLabels(["stuck-after:0.5"])).toBe(0.5);
+  });
+
+  it("29. returns null for no label or bad numbers", () => {
+    expect(stuckLimitFromLabels([])).toBeNull();
+    expect(stuckLimitFromLabels(["non-code", "owner:ui"])).toBeNull();
+    for (const bad of ["stuck-after:", "stuck-after:0", "stuck-after:-3", "stuck-after:abc", "stuck-after:7d"]) {
+      expect(stuckLimitFromLabels([bad])).toBeNull();
+    }
+  });
+
+  it("30. picks the smallest when several are set", () => {
+    expect(stuckLimitFromLabels(["stuck-after:7", "stuck-after:2", "stuck-after:oops"])).toBe(2);
   });
 });

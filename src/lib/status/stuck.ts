@@ -30,19 +30,40 @@ export const DEFAULT_STUCK_AFTER_DAYS = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const isValidDays = (n: number) => Number.isFinite(n) && n > 0;
+
+/**
+ * Reads a task's own limit from a GitHub label like "stuck-after:7" (7 days).
+ * Any capitals, fractions like "stuck-after:0.5" allowed. Labels with a bad number
+ * are ignored. If several are set, the smallest wins: a missed alert is worse than
+ * a false one. Returns null when the task has no valid label.
+ */
+export function stuckLimitFromLabels(labels: string[]): number | null {
+  let smallest: number | null = null;
+  for (const label of labels) {
+    const match = /^stuck-after:\s*(\d+(?:\.\d+)?)$/i.exec(label.trim());
+    if (!match) continue;
+    const days = Number(match[1]);
+    if (isValidDays(days) && (smallest === null || days < smallest)) smallest = days;
+  }
+  return smallest;
+}
+
 /**
  * Returns why the task is stuck, or null if it is fine.
- * stuckAfterDays is the team's limit (fractions like 0.5 are allowed). A missing,
- * zero, negative or non-number value falls back to the default, so one bad setting
- * can't make every task stuck at once.
+ * The limit is chosen in this order: the task's "stuck-after:N" label, then
+ * teamStuckAfterDays, then 3 days. A missing, zero, negative or non-number team
+ * value falls back to the default, so one bad setting can't make every task
+ * stuck at once.
  */
 export function checkStuck(
   task: StuckInput,
   now: Date,
-  stuckAfterDays: number = DEFAULT_STUCK_AFTER_DAYS,
+  teamStuckAfterDays: number = DEFAULT_STUCK_AFTER_DAYS,
 ): StuckReason | null {
   const days =
-    Number.isFinite(stuckAfterDays) && stuckAfterDays > 0 ? stuckAfterDays : DEFAULT_STUCK_AFTER_DAYS;
+    stuckLimitFromLabels(task.labels) ??
+    (isValidDays(teamStuckAfterDays) ? teamStuckAfterDays : DEFAULT_STUCK_AFTER_DAYS);
   const stuckAfterMs = days * DAY_MS;
 
   if (task.status === "done") return null;
