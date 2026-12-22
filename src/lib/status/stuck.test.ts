@@ -113,3 +113,46 @@ describe("checkStuck: never stuck", () => {
     expect(checkStuck(t, NOW)).toBe("dropped");
   });
 });
+
+describe("checkStuck: team-chosen stuck limit", () => {
+  it("15. a 1-day limit flags In progress after 24h", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(24) });
+    expect(checkStuck(t, NOW, 1)).toBe("no_activity");
+  });
+
+  it("16. a 1-day limit does not flag at 23h", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(23) });
+    expect(checkStuck(t, NOW, 1)).toBeNull();
+  });
+
+  it("17. a 7-day limit does not flag at 5 days, which the default would", () => {
+    const t = task({ status: "in_progress", lastActivityAt: ago(5 * 24) });
+    expect(checkStuck(t, NOW, 7)).toBeNull();
+    expect(checkStuck(t, NOW)).toBe("no_activity");
+  });
+
+  it("18. the limit also applies to To do tasks", () => {
+    const t = task({ createdAt: ago(2 * 24), isAssigned: true, assignedAt: ago(2 * 24) });
+    expect(checkStuck(t, NOW, 2)).toBe("not_started");
+    expect(checkStuck(t, NOW, 3)).toBeNull();
+  });
+
+  it("19. a half-day limit works", () => {
+    const t = task({ createdAt: ago(12) });
+    expect(checkStuck(t, NOW, 0.5)).toBe("unassigned");
+  });
+
+  it("20. zero, negative or NaN falls back to the 3-day default", () => {
+    const fresh = task({ status: "in_progress", lastActivityAt: ago(48) });
+    const old = task({ status: "in_progress", lastActivityAt: ago(72) });
+    for (const bad of [0, -2, NaN, Infinity]) {
+      expect(checkStuck(fresh, NOW, bad)).toBeNull();
+      expect(checkStuck(old, NOW, bad)).toBe("no_activity");
+    }
+  });
+
+  it("21. dropped is still immediate, whatever the limit", () => {
+    const t = task({ createdAt: ago(10 * 24), droppedAt: ago(1) });
+    expect(checkStuck(t, NOW, 30)).toBe("dropped");
+  });
+});
