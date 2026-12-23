@@ -60,11 +60,16 @@ export async function POST(request: Request) {
       // A new branch or a push is work happening right now. (Deleting a branch
       // also sends a push, but that isn't work.)
       const isWork = event === "create" || (event === "push" && !payload.deleted);
+      const deletedBranch =
+        event === "push" && payload.deleted && payload.ref?.startsWith("refs/heads/")
+          ? payload.ref.replace("refs/heads/", "")
+          : null;
       await syncIssues(
         installationId,
         payload.repository,
         affectedIssues(event, payload),
         isWork ? new Date() : null,
+        deletedBranch,
       );
     }
   });

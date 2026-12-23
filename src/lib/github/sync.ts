@@ -7,8 +7,8 @@
 // Tables used (planned schema for #5; adjust here if Dhruv's names differ):
 //   repos(id, github_repo_id unique, full_name, installation_id, team_id)
 //   tasks(repo_id, issue_number, title, assignee_login, assignee_avatar_url,
-//         status, is_non_code, last_activity_at, issue_created_at, assigned_at,
-//         dropped_at)   unique (repo_id, issue_number)
+//         status, is_non_code, labels, description, steps, last_activity_at,
+//         issue_created_at, assigned_at, dropped_at)   unique (repo_id, issue_number)
 //   events(delivery_id unique, event, action, repo_full_name, payload, received_at)
 
 import type { Octokit } from "octokit";
@@ -16,6 +16,7 @@ import { getGitHubApp } from "@/lib/github/app";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeStatus } from "@/lib/status/compute-status";
 import { closedIssues, issueNumberFromBranch, linkedIssues } from "@/lib/status/links";
+import { parseSteps } from "./steps";
 import { assignmentDates, latestDate } from "./task-dates";
 
 type RepoRef = { id: number; full_name: string };
@@ -49,15 +50,19 @@ export async function importRepo(installationId: number, repo: RepoRef) {
 
   // The issues list includes PRs; skip them.
   const numbers = issues.filter((issue) => !issue.pull_request).map((issue) => issue.number);
-  await syncAll(octokit, row.id, repo.full_name, numbers, null);
+  await syncAll(octokit, row.id, repo.full_name, numbers, null, null);
 }
 
-/** Look up our repo row for a webhook and re-sync the given issues. */
+/**
+ * Look up our repo row for a webhook and re-sync the given issues.
+ * `deletedBranch` is set when the event is a branch being deleted.
+ */
 export async function syncIssues(
   installationId: number,
   repo: RepoRef,
   numbers: number[],
   activityAt: Date | null,
+  deletedBranch: string | null = null,
 ) {
   const db = createAdminClient();
   const { data: row, error } = await db
@@ -74,7 +79,7 @@ export async function syncIssues(
   }
   if (numbers.length === 0) return;
   const octokit = await getGitHubApp().getInstallationOctokit(installationId);
-  await syncAll(octokit, row.id, repo.full_name, numbers, activityAt);
+  await syncAll(octokit, row.id, repo.full_name, numbers, activityAt, deletedBranch);
 }
 
 /** Remove the task of an issue that was deleted or moved to another repo. */
@@ -102,10 +107,11 @@ async function syncAll(
   fullName: string,
   numbers: number[],
   activityAt: Date | null,
+  deletedBranch: string | null,
 ) {
   for (const n of numbers) {
     try {
-      await syncIssue(octokit, repoId, fullName, n, activityAt);
+      await syncIssue(octokit, repoId, fullName, n, activityAt, deletedBranch);
     } catch (err) {
       // e.g. a branch "99-x" when issue 99 doesn't exist
       console.error(`Could not sync ${fullName}#${n}`, err);
@@ -120,6 +126,7 @@ async function syncIssue(
   fullName: string,
   issueNumber: number,
   activityAt: Date | null,
+  deletedBranch: string | null,
 ) {
   const { owner, repo } = split(fullName);
 
@@ -176,7 +183,7 @@ async function syncIssue(
   const db = createAdminClient();
   const { data: saved, error: readError } = await db
     .from("tasks")
-    .select("last_activity_at")
+    .select("last_activity_at, dropped_at")
     .eq("repo_id", repoId)
     .eq("issue_number", issueNumber)
     .maybeSingle();
@@ -190,6 +197,22 @@ async function syncIssue(
     activityAt?.toISOString(),
   ]);
 
+  // Given up (#12): the assignee was removed, or the task's branch was deleted
+  // without a merged PR. GitHub doesn't remember deleted branches, so we keep
+  // the newest date we've seen. A later assign makes the task active again.
+  const unassign = assignmentDates(events, issue.assignee != null);
+  const branchDropped =
+    deletedBranch &&
+    issueNumberFromBranch(deletedBranch) === issueNumber &&
+    !prs.some((pr) => pr.head.ref === deletedBranch && pr.merged_at)
+      ? new Date().toISOString()
+      : null;
+  const droppedAt = latestDate([unassign.dropped_at, branchDropped, saved?.dropped_at]);
+
+  const labels = issue.labels
+    .map((l) => (typeof l === "string" ? l : l.name))
+    .filter((name): name is string => !!name);
+
   const { error } = await db.from("tasks").upsert(
     {
       repo_id: repoId,
@@ -198,12 +221,16 @@ async function syncIssue(
       assignee_login: issue.assignee?.login ?? null,
       assignee_avatar_url: issue.assignee?.avatar_url ?? null,
       status,
-      is_non_code: issue.labels.some(
-        (l) => (typeof l === "string" ? l : l.name)?.toLowerCase() === "non-code",
-      ),
+      is_non_code: labels.some((name) => name.toLowerCase() === "non-code"),
+      // All label names, e.g. "stuck-after:7" sets this task's stuck limit (#12).
+      labels,
+      // The task page shows the checklist steps, or the description if there are none.
+      description: issue.body ?? null,
+      steps: parseSteps(issue.body),
       last_activity_at: lastActivity,
       issue_created_at: issue.created_at,
-      ...assignmentDates(events, issue.assignee != null),
+      assigned_at: unassign.assigned_at,
+      dropped_at: droppedAt,
     },
     { onConflict: "repo_id,issue_number" },
   );
