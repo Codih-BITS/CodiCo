@@ -4,19 +4,14 @@
 // current state of one issue and its links, run the status rules, and save the
 // result. GitHub stays the source of truth.
 //
-// Tables used (planned schema for #5; adjust here if Dhruv's names differ):
-//   repos(id, github_repo_id unique, full_name, installation_id, team_id)
-//   tasks(repo_id, issue_number, title, assignee_login, assignee_avatar_url,
-//         status, is_non_code, labels, description, steps, last_activity_at,
-//         issue_created_at, assigned_at, dropped_at)   unique (repo_id, issue_number)
-//   events(delivery_id unique, event, action, repo_full_name, payload, received_at)
+// Tables (supabase/migrations, #5): teams, repos, tasks. The webhook route
+// also writes events. Every repo belongs to a team, and every task to a repo.
 
 import type { Octokit } from "octokit";
 import { getGitHubApp } from "@/lib/github/app";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeStatus } from "@/lib/status/compute-status";
 import { closedIssues, issueNumberFromBranch, linkedIssues } from "@/lib/status/links";
-import { parseSteps } from "./steps";
 import { assignmentDates, latestDate } from "./task-dates";
 
 type RepoRef = { id: number; full_name: string };
@@ -38,19 +33,73 @@ export async function importRepo(installationId: number, repo: RepoRef) {
   });
 
   const db = createAdminClient();
-  const { data: row, error } = await db
+  const { data: existing, error: findError } = await db
     .from("repos")
-    .upsert(
-      { github_repo_id: repo.id, full_name: repo.full_name, installation_id: installationId },
-      { onConflict: "github_repo_id" },
-    )
     .select("id")
-    .single();
-  if (error) throw error;
+    .eq("github_repo_id", repo.id)
+    .maybeSingle();
+  if (findError) throw findError;
+
+  let repoId: number;
+  if (existing) {
+    // Already connected: keep its team, refresh the name in case it was renamed.
+    const { error } = await db
+      .from("repos")
+      .update({ full_name: repo.full_name, installation_id: installationId })
+      .eq("id", existing.id);
+    if (error) throw error;
+    repoId = existing.id;
+  } else {
+    const teamId = await teamForInstallation(installationId);
+    const { data: row, error } = await db
+      .from("repos")
+      .insert({
+        team_id: teamId,
+        github_repo_id: repo.id,
+        full_name: repo.full_name,
+        installation_id: installationId,
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    repoId = row.id;
+  }
 
   // The issues list includes PRs; skip them.
   const numbers = issues.filter((issue) => !issue.pull_request).map((issue) => issue.number);
-  await syncAll(octokit, row.id, repo.full_name, numbers, null, null);
+  await syncAll(octokit, repoId, repo.full_name, numbers, null, null);
+}
+
+/**
+ * The team a new repo joins: one team per GitHub account or org that installed
+ * the app, named after it (e.g. "Codih-BITS"). Created the first time.
+ * TODO: let a team owner pick or rename the team once there is a team page.
+ */
+async function teamForInstallation(installationId: number): Promise<number> {
+  const { data: installation } = await getGitHubApp().octokit.rest.apps.getInstallation({
+    installation_id: installationId,
+  });
+  const account = installation.account;
+  const name = account && "login" in account ? account.login : account?.slug ?? `installation-${installationId}`;
+
+  const db = createAdminClient();
+  const { data: team, error } = await db
+    .from("teams")
+    .select("id")
+    .eq("name", name)
+    .order("id")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (team) return team.id;
+
+  const { data: created, error: insertError } = await db
+    .from("teams")
+    .insert({ name })
+    .select("id")
+    .single();
+  if (insertError) throw insertError;
+  return created.id;
 }
 
 /**
@@ -96,14 +145,14 @@ export async function removeTask(githubRepoId: number, issueNumber: number) {
     .from("tasks")
     .delete()
     .eq("repo_id", row.id)
-    .eq("issue_number", issueNumber);
+    .eq("number", issueNumber);
   if (deleteError) throw deleteError;
 }
 
 /** Sync several issues. One that fails is logged and doesn't stop the rest. */
 async function syncAll(
   octokit: Octokit,
-  repoId: string,
+  repoId: number,
   fullName: string,
   numbers: number[],
   activityAt: Date | null,
@@ -122,7 +171,7 @@ async function syncAll(
 /** Re-read one issue from GitHub, work out its status and save the task. */
 async function syncIssue(
   octokit: Octokit,
-  repoId: string,
+  repoId: number,
   fullName: string,
   issueNumber: number,
   activityAt: Date | null,
@@ -185,7 +234,7 @@ async function syncIssue(
     .from("tasks")
     .select("last_activity_at, dropped_at")
     .eq("repo_id", repoId)
-    .eq("issue_number", issueNumber)
+    .eq("number", issueNumber)
     .maybeSingle();
   if (readError) throw readError;
   const lastActivity = latestDate([
@@ -216,23 +265,22 @@ async function syncIssue(
   const { error } = await db.from("tasks").upsert(
     {
       repo_id: repoId,
-      issue_number: issueNumber,
+      number: issueNumber,
       title: issue.title,
-      assignee_login: issue.assignee?.login ?? null,
-      assignee_avatar_url: issue.assignee?.avatar_url ?? null,
+      // GitHub login. The board can show the picture from github.com/<login>.png.
+      assignee: issue.assignee?.login ?? null,
       status,
-      is_non_code: labels.some((name) => name.toLowerCase() === "non-code"),
-      // All label names, e.g. "stuck-after:7" sets this task's stuck limit (#12).
+      // All label names: "non-code" and "stuck-after:7" change stuck detection (#12).
       labels,
-      // The task page shows the checklist steps, or the description if there are none.
-      description: issue.body ?? null,
-      steps: parseSteps(issue.body),
+      // The description. The task page reads its "- [ ] step" checklist with parseSteps().
+      body: issue.body ?? null,
       last_activity_at: lastActivity,
-      issue_created_at: issue.created_at,
+      created_at: issue.created_at,
+      updated_at: new Date().toISOString(),
       assigned_at: unassign.assigned_at,
       dropped_at: droppedAt,
     },
-    { onConflict: "repo_id,issue_number" },
+    { onConflict: "repo_id,number" },
   );
   if (error) throw error;
 }
