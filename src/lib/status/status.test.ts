@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeStatus, type LinkedPullRequest } from "./compute-status";
-import { closedIssues, issueNumberFromBranch, mentionedIssues } from "./links";
+import { closedIssues, issueNumberFromBranch, linkedIssues, mentionedIssues } from "./links";
 
 const open = { state: "open" as const };
 const day = (d: number) => new Date(Date.UTC(2026, 11, d));
@@ -83,6 +83,18 @@ describe("mentionedIssues", () => {
   });
   it("ignores HTML entities and words like abc#1", () => {
     expect(mentionedIssues("&#39; abc#1")).toEqual([]);
+  });
+});
+
+describe("linkedIssues", () => {
+  it("uses the branch and the closing keywords, without duplicates", () => {
+    expect(linkedIssues("9-import-issues", "Closes #9. Closes #8.")).toEqual([9, 8]);
+  });
+  it("does not link issues the PR only mentions", () => {
+    expect(linkedIssues("9-import-issues", "Waits for the schema (#5) and login (#4)")).toEqual([9]);
+  });
+  it("links nothing for an unnumbered branch with no keywords", () => {
+    expect(linkedIssues("fix-typo", "See #3")).toEqual([]);
   });
 });
 
