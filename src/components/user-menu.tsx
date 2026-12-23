@@ -19,7 +19,8 @@ export async function UserMenu() {
   }
  
   // GitHub's profile details, saved by Supabase when the user signed in.
-  const name: string = user.user_metadata.full_name || user.user_metadata.user_name;
+  const name: string =
+    user.user_metadata.full_name || user.user_metadata.user_name || user.email || "GitHub user";
   const avatarUrl: string | undefined = user.user_metadata.avatar_url;
  
   return (

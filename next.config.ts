@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   images: {
     // GitHub profile pictures shown after sign-in
-        remotePatterns: [{ protocol: "https", hostname: "avatars.githubusercontent.com" }],
+    remotePatterns: [{ protocol: "https", hostname: "avatars.githubusercontent.com" }],
   },
   turbopack: {
     rules: {
