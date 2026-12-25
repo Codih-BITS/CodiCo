@@ -48,7 +48,7 @@ You need to be an **owner** of the Codih-BITS org.
    - Issues: **Read-only**
    - Pull requests: **Read-only**
    - Metadata: Read-only (GitHub sets this automatically)
-4. **Subscribe to events**: tick **Issues**, **Pull request**, **Push**, **Create**. (Create fires when a branch is made.)
+4. **Subscribe to events**: tick **Issues**, **Issue comment**, **Pull request**, **Push**, **Create**. (Create fires when a branch is made. Comments count as activity for stuck alerts.)
 5. **Where can this GitHub App be installed?** Choose **Only on this account** for now.
 6. Click **Create GitHub App**.
 7. On the app's page:

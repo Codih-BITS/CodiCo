@@ -1,7 +1,12 @@
+import { after } from "next/server";
 import { verifyGitHubSignature } from "@/lib/github/verify-signature";
+import { affectedIssues } from "@/lib/github/affected-issues";
+import { importRepo, removeTask, syncIssues } from "@/lib/github/sync";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // GitHub sends a POST here for every event the CodiCo GitHub App subscribes to
-// (issues, pull_request, push, create). This file runs on the server only.
+// (issues, issue_comment, pull_request, push, create, plus installation events that every
+// GitHub App gets). This file runs on the server only.
 export async function POST(request: Request) {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
   if (!secret) {
@@ -17,7 +22,7 @@ export async function POST(request: Request) {
     return new Response("Invalid signature", { status: 401 });
   }
 
-  const event = request.headers.get("x-github-event"); // e.g. "issues"
+  const event = request.headers.get("x-github-event") ?? "unknown"; // e.g. "issues"
   const deliveryId = request.headers.get("x-github-delivery"); // unique per delivery
   let payload;
   try {
@@ -26,16 +31,51 @@ export async function POST(request: Request) {
     // Happens if the GitHub App's webhook content type isn't application/json.
     return new Response("Body is not JSON", { status: 400 });
   }
+  const repoName: string | undefined = payload.repository?.full_name;
+  const installationId: number | undefined = payload.installation?.id;
 
-  // TODO(#5): save { deliveryId, event, action, repo, payload } to the events
-  // table once the Supabase client (#3) and schema (#5) exist.
-  console.log("GitHub webhook", {
-    deliveryId,
-    event,
-    action: payload.action,
-    repo: payload.repository?.full_name,
+  // 1. Keep a raw log of every event (#8). GitHub may resend a delivery, so
+  //    upsert on delivery_id instead of inserting twice.
+  const db = createAdminClient();
+  const { error } = await db.from("events").upsert(
+    { delivery_id: deliveryId, event, action: payload.action ?? null, repo_full_name: repoName ?? null, payload },
+    { onConflict: "delivery_id" },
+  );
+  if (error) {
+    console.error("Could not save webhook event", error);
+    return new Response("Could not save event", { status: 500 }); // GitHub shows it as failed
+  }
+
+  // 2. Update tasks after we reply. GitHub marks a delivery as failed if we
+  //    take over 10 seconds, and talking to the GitHub API can be slow.
+  after(async () => {
+    if (!installationId) return;
+    if (event === "installation" && payload.action === "created") {
+      for (const repo of payload.repositories ?? []) await importRepo(installationId, repo);
+    } else if (event === "installation_repositories" && payload.action === "added") {
+      for (const repo of payload.repositories_added ?? []) await importRepo(installationId, repo);
+    } else if (event === "issues" && ["deleted", "transferred"].includes(payload.action)) {
+      await removeTask(payload.repository.id, payload.issue.number);
+    } else if (payload.repository) {
+      // A new branch, a push or a new comment is work happening right now.
+      // (Deleting a branch also sends a push, but that isn't work.)
+      const isWork =
+        event === "create" ||
+        (event === "push" && !payload.deleted) ||
+        (event === "issue_comment" && payload.action === "created");
+      const deletedBranch =
+        event === "push" && payload.deleted && payload.ref?.startsWith("refs/heads/")
+          ? payload.ref.replace("refs/heads/", "")
+          : null;
+      await syncIssues(
+        installationId,
+        payload.repository,
+        affectedIssues(event, payload),
+        isWork ? new Date() : null,
+        deletedBranch,
+      );
+    }
   });
 
-  // Answer fast: GitHub marks a delivery as failed if we take over 10 seconds.
   return new Response("ok", { status: 200 });
 }

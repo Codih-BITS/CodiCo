@@ -10,12 +10,6 @@ export function issueNumberFromBranch(branchName: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-/** Every "#12"-style mention in a PR title or body, without duplicates. */
-export function mentionedIssues(text: string): number[] {
-  const numbers = [...text.matchAll(/(?:^|[^\w&])#(\d+)\b/g)].map((m) => Number(m[1]));
-  return [...new Set(numbers)];
-}
-
 /**
  * Issues a PR is working on: the one its branch is named after, plus every one
  * it says it closes. A plain mention ("needs #5 first") is not a link: we tried

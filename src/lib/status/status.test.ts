@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeStatus, type LinkedPullRequest } from "./compute-status";
-import { closedIssues, issueNumberFromBranch, linkedIssues, mentionedIssues } from "./links";
+import { closedIssues, issueNumberFromBranch, linkedIssues } from "./links";
 
 const open = { state: "open" as const };
 const day = (d: number) => new Date(Date.UTC(2026, 11, d));
@@ -74,15 +74,6 @@ describe("issueNumberFromBranch", () => {
     ["claude/12-x", null],
   ])("%s -> %s", (name, expected) => {
     expect(issueNumberFromBranch(name)).toBe(expected);
-  });
-});
-
-describe("mentionedIssues", () => {
-  it("finds each #n once", () => {
-    expect(mentionedIssues("Part of #8, see #12 and #8 again")).toEqual([8, 12]);
-  });
-  it("ignores HTML entities and words like abc#1", () => {
-    expect(mentionedIssues("&#39; abc#1")).toEqual([]);
   });
 });
 
