@@ -20,7 +20,7 @@ A web app (works on phone and desktop, installable as a PWA) that connects to a 
 
 Plus one chart: commits and closed tasks per member per week.
 
-**"Working" on 5 Jan means:** features 1, 2 and 4 run on CodiCo's own repo. Feature 3 and the chart are bonuses.
+**"Working" on 5 Jan means:** features 1 and 2 run on CodiCo's own repo. Features 3 and 4 and the chart are bonuses.
 
 ## Out of scope
 - In-app chat (teams keep using WhatsApp or Discord)
