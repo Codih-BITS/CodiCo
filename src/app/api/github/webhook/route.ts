@@ -5,7 +5,7 @@ import { importRepo, removeTask, syncIssues } from "@/lib/github/sync";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // GitHub sends a POST here for every event the CodiCo GitHub App subscribes to
-// (issues, pull_request, push, create, plus installation events that every
+// (issues, issue_comment, pull_request, push, create, plus installation events that every
 // GitHub App gets). This file runs on the server only.
 export async function POST(request: Request) {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
@@ -57,9 +57,12 @@ export async function POST(request: Request) {
     } else if (event === "issues" && ["deleted", "transferred"].includes(payload.action)) {
       await removeTask(payload.repository.id, payload.issue.number);
     } else if (payload.repository) {
-      // A new branch or a push is work happening right now. (Deleting a branch
-      // also sends a push, but that isn't work.)
-      const isWork = event === "create" || (event === "push" && !payload.deleted);
+      // A new branch, a push or a new comment is work happening right now.
+      // (Deleting a branch also sends a push, but that isn't work.)
+      const isWork =
+        event === "create" ||
+        (event === "push" && !payload.deleted) ||
+        (event === "issue_comment" && payload.action === "created");
       const deletedBranch =
         event === "push" && payload.deleted && payload.ref?.startsWith("refs/heads/")
           ? payload.ref.replace("refs/heads/", "")

@@ -31,4 +31,11 @@ describe("affectedIssues", () => {
   it("other events affect nothing", () => {
     expect(affectedIssues("star", {})).toEqual([]);
   });
+  it("a comment on an issue points at that issue", () => {
+    expect(affectedIssues("issue_comment", { issue: { number: 7 } })).toEqual([7]);
+  });
+  it("a comment on a PR points at the issues the PR closes", () => {
+    const issue = { number: 21, pull_request: {}, title: "Import", body: "Closes #9. Closes #8. Part of #5" };
+    expect(affectedIssues("issue_comment", { issue })).toEqual([9, 8]);
+  });
 });

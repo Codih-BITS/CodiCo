@@ -1,4 +1,4 @@
-import { issueNumberFromBranch, linkedIssues } from "@/lib/status/links";
+import { closedIssues, issueNumberFromBranch, linkedIssues } from "@/lib/status/links";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- webhook payloads are large; we read a few fields */
 
@@ -33,6 +33,15 @@ export function affectedIssues(event: string, payload: any): number[] {
       for (const text of texts) {
         for (const n of linkedIssues(pr.head?.ref ?? "", text ?? "")) found.add(n);
       }
+      break;
+    }
+    case "issue_comment": {
+      // A comment counts as activity on the task it's about.
+      const issue = payload.issue ?? {};
+      if (!issue.pull_request) found.add(issue.number);
+      // A comment on a PR: the payload has no branch name, so use the PR's
+      // "Closes #n" text to find its tasks.
+      else for (const n of closedIssues(`${issue.title ?? ""}\n${issue.body ?? ""}`)) found.add(n);
       break;
     }
   }
