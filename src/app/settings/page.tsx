@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 // Server Components: these run on the server, so they can read the database
 // directly and send plain HTML to the browser.
@@ -17,10 +17,11 @@ export default function SettingsPage() {
   );
 }
 
-// TODO(#4): once sign-in exists, only show the signed-in user's team's repos.
 async function RepoList() {
   await connection(); // read fresh data on every visit, not once at build time
-  const db = createAdminClient();
+  // The signed-in user's own Supabase client: row-level security (#5) only
+  // returns repos of teams they belong to, so nobody sees another team's repos.
+  const db = await createClient();
   const { data: repos, error } = await db
     .from("repos")
     .select("full_name, tasks(count)")
@@ -30,7 +31,7 @@ async function RepoList() {
   if (!repos?.length) {
     return (
       <p className="mt-2 text-gray-600">
-        No repos yet. Install the CodiCo GitHub App on a repo and its open issues appear here.
+        No repos yet. Sign in, and install the CodiCo GitHub App on a repo: its open issues appear here.
       </p>
     );
   }
